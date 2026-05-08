@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-dkSHXg5O.js";var t=e(),n=()=>(0,t.jsx)(`div`,{children:`施工中，敬请期待`});n.displayName=`WSProtocolSendPage`;export{n as Component,n as default};

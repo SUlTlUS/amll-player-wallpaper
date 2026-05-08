@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-dkSHXg5O.js";var t={container:`_container_8bbco_1`},n=e(),r=({children:e})=>(0,n.jsx)(`div`,{className:t.container,children:e});export{r as t};

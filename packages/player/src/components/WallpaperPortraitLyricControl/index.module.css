@@ -1,0 +1,16 @@
+.lyricControl {
+	position: fixed;
+	left: 50%;
+	bottom: max(92px, 16vh);
+	z-index: 80;
+	display: none;
+	transform: translateX(-50%);
+	mix-blend-mode: plus-lighter;
+	pointer-events: auto;
+}
+
+@media (orientation: portrait) {
+	.lyricControl {
+		display: block;
+	}
+}

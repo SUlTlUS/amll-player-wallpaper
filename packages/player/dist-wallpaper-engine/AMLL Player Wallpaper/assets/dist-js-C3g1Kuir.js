@@ -1,0 +1,1 @@
+import"./utils-rCtBNBAN.js";globalThis.jotaiAtomCache=globalThis.jotaiAtomCache||{cache:new Map,get(e,t){return this.cache.has(e)?this.cache.get(e):(this.cache.set(e,t),t)}};function e(){return window.__TAURI_OS_PLUGIN_INTERNALS__.platform}function t(){return window.__TAURI_OS_PLUGIN_INTERNALS__.version}export{t as n,e as t};

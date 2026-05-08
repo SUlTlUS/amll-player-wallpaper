@@ -1,0 +1,27 @@
+{
+	"name": "applemusic-like-lyrics",
+	"private": true,
+	"license": "GPL-3.0",
+	"devDependencies": {
+		"@biomejs/biome": "catalog:",
+		"@typescript/native-preview": "7.0.0-dev.20260504.1"
+	},
+	"scripts": {
+		"format": "pnpm biome format . --write",
+		"typecheck": "pnpm tsgo -b",
+		"dev": "pnpm -F player tauri dev",
+		"build:wallpaper": "pnpm -F player build:wallpaper"
+	},
+	"packageManager": "pnpm@10.33.0",
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"@applemusic-like-lyrics/lyric",
+			"@biomejs/biome",
+			"@parcel/watcher",
+			"@swc/core",
+			"esbuild",
+			"nx",
+			"sharp"
+		]
+	}
+}

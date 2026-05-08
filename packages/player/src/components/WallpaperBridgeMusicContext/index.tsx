@@ -1,0 +1,479 @@
+import { FFTPlayer } from "@applemusic-like-lyrics/fft";
+import { parseTTML } from "@applemusic-like-lyrics/lyric";
+import {
+	fftDataAtom,
+	fftDataRangeAtom,
+	hideLyricViewAtom,
+	isShuffleActiveAtom,
+	isLyricPageOpenedAtom,
+	lowFreqVolumeAtom,
+	musicAlbumNameAtom,
+	musicArtistsAtom,
+	musicCoverAtom,
+	musicCoverIsVideoAtom,
+	musicDurationAtom,
+	musicIdAtom,
+	musicLyricLinesAtom,
+	musicNameAtom,
+	musicPlayingAtom,
+	musicPlayingPositionAtom,
+	musicVolumeAtom,
+	onChangeVolumeAtom,
+	onClickControlThumbAtom,
+	onCycleRepeatModeAtom,
+	onLyricLineClickAtom,
+	onPlayOrResumeAtom,
+	onRequestNextSongAtom,
+	onRequestPrevSongAtom,
+	onSeekPositionAtom,
+	onToggleShuffleAtom,
+	RepeatMode,
+	repeatModeAtom,
+} from "@applemusic-like-lyrics/react-full";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { type FC, useEffect, useRef } from "react";
+import { wsProtocolConnectedAddrsAtom } from "../../states/appAtoms.ts";
+import {
+	wallpaperCustomSongNameAtom,
+	wallpaperDefaultCoverAtom,
+} from "../../states/wallpaperAtoms.ts";
+
+interface WSArtist {
+	id: string;
+	name: string;
+}
+
+interface WSLyricWord {
+	startTime: number;
+	endTime: number;
+	word: string;
+	romanWord?: string;
+}
+
+interface WSLyricLine {
+	startTime: number;
+	endTime: number;
+	words: WSLyricWord[];
+	isBG: boolean;
+	isDuet: boolean;
+	translatedLyric: string;
+	romanLyric: string;
+}
+
+interface WSMusicInfo {
+	musicId: string;
+	musicName: string;
+	albumId: string;
+	albumName: string;
+	artists: WSArtist[];
+	duration: number;
+}
+
+interface WSImageData {
+	mimeType?: string | null;
+	data: string;
+}
+
+type WSAlbumCover =
+	| { source: "uri"; url: string }
+	| { source: "data"; image: WSImageData };
+
+type WSLyricContent =
+	| { format: "structured"; lines: WSLyricLine[] }
+	| { format: "ttml"; data: string };
+
+type WSCommand =
+	| { command: "pause" }
+	| { command: "resume" }
+	| { command: "forwardSong" }
+	| { command: "backwardSong" }
+	| { command: "setVolume"; volume: number }
+	| { command: "seekPlayProgress"; progress: number }
+	| { command: "setRepeatMode"; mode: RepeatMode }
+	| { command: "setShuffleMode"; enabled: boolean };
+
+type WSStateUpdate =
+	| ({ update: "setMusic" } & WSMusicInfo)
+	| ({ update: "setCover" } & WSAlbumCover)
+	| ({ update: "setLyric" } & WSLyricContent)
+	| { update: "progress"; progress: number }
+	| { update: "volume"; volume: number }
+	| { update: "paused" }
+	| { update: "resumed" }
+	| { update: "audioData"; data: number[] }
+	| { update: "modeChanged"; repeat: RepeatMode; shuffle: boolean };
+
+type WSPayload =
+	| { type: "initialize" }
+	| { type: "ping" }
+	| { type: "pong" }
+	| { type: "command"; value: WSCommand }
+	| { type: "state"; value: WSStateUpdate };
+
+const BRIDGE_URL = "ws://127.0.0.1:11445";
+
+export const WallpaperBridgeMusicContext: FC = () => {
+	const setConnectedAddrs = useSetAtom(wsProtocolConnectedAddrsAtom);
+	const setIsLyricPageOpened = useSetAtom(isLyricPageOpenedAtom);
+	const defaultCover = useAtomValue(wallpaperDefaultCoverAtom);
+	const customSongName = useAtomValue(wallpaperCustomSongNameAtom);
+	const fftDataRange = useAtomValue(fftDataRangeAtom);
+	const store = useStore();
+	const socketRef = useRef<WebSocket | null>(null);
+	const fftPlayer = useRef<FFTPlayer | undefined>(undefined);
+	const defaultCoverRef = useRef(defaultCover);
+	const customSongNameRef = useRef(customSongName);
+	const hasReceivedCoverRef = useRef(false);
+	const hasReceivedMusicRef = useRef(false);
+
+	useEffect(() => {
+		defaultCoverRef.current = defaultCover;
+		if (!hasReceivedCoverRef.current) {
+			store.set(musicCoverIsVideoAtom, false);
+			store.set(musicCoverAtom, defaultCover);
+		}
+	}, [defaultCover, store]);
+
+	useEffect(() => {
+		customSongNameRef.current = customSongName;
+		if (!hasReceivedMusicRef.current) {
+			store.set(musicNameAtom, customSongName);
+		}
+	}, [customSongName, store]);
+
+	useEffect(() => {
+		let canceled = false;
+		let curValue = 1;
+		let lastFrameTime = 0;
+		const gradient: number[] = [];
+		const fft = new FFTPlayer();
+		const result = new Float32Array(64);
+
+		fft.setFreqRange(fftDataRange[0], fftDataRange[1]);
+		fftPlayer.current = fft;
+		store.set(fftDataAtom, Array.from({ length: 64 }, () => 0));
+		store.set(lowFreqVolumeAtom, 1);
+
+		const amplitudeToLevel = (amplitude: number) => {
+			const normalizedAmplitude = amplitude / 255;
+			return 0.5 * Math.log10(normalizedAmplitude + 1);
+		};
+
+		const calculateLowFreqVolume = (fftData: ArrayLike<number>) => {
+			const windowSize = 10;
+			const volume =
+				(amplitudeToLevel(fftData[0] || 0) + amplitudeToLevel(fftData[1] || 0)) *
+				0.5;
+
+			if (gradient.length < windowSize && !gradient.includes(volume)) {
+				gradient.push(volume);
+				return 0;
+			}
+
+			gradient.shift();
+			gradient.push(volume);
+
+			const maxInInterval = Math.max(...gradient) ** 2;
+			const minInInterval = Math.min(...gradient);
+			const difference = maxInInterval - minInInterval;
+			return difference > 0.35 ? maxInInterval : minInInterval * 0.5 ** 2;
+		};
+
+		const onFFTFrame = (time: number) => {
+			if (canceled) return;
+
+			fft.read(result);
+			store.set(fftDataAtom, [...result]);
+
+			const delta = lastFrameTime ? time - lastFrameTime : 16;
+			const value = calculateLowFreqVolume(result);
+			curValue =
+				curValue < value
+					? Math.min(value, curValue + (value - curValue) * 0.003 * delta)
+					: Math.max(value, curValue + (value - curValue) * 0.003 * delta);
+
+			store.set(lowFreqVolumeAtom, Number.isNaN(curValue) ? 1 : curValue);
+			lastFrameTime = time;
+			requestAnimationFrame(onFFTFrame);
+		};
+
+		requestAnimationFrame(onFFTFrame);
+
+		return () => {
+			canceled = true;
+			fftPlayer.current?.free();
+			fftPlayer.current = undefined;
+			store.set(fftDataAtom, Array.from({ length: 64 }, () => 0));
+			store.set(lowFreqVolumeAtom, 1);
+		};
+	}, [fftDataRange, store]);
+
+	useEffect(() => {
+		let canceled = false;
+		let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+		let curCoverBlobUrl = "";
+
+		const sendPayload = (payload: WSPayload) => {
+			const socket = socketRef.current;
+			if (socket?.readyState === WebSocket.OPEN) {
+				socket.send(JSON.stringify(payload));
+			}
+		};
+
+		const sendWSCommand = (command: WSCommand) => {
+			sendPayload({ type: "command", value: command });
+		};
+
+		const toEmit = <T,>(onEmit: T) => ({ onEmit });
+		store.set(
+			onToggleShuffleAtom,
+			toEmit(() => {
+				const currentShuffle = store.get(isShuffleActiveAtom);
+				sendWSCommand({
+					command: "setShuffleMode",
+					enabled: !currentShuffle,
+				});
+			}),
+		);
+		store.set(
+			onCycleRepeatModeAtom,
+			toEmit(() => {
+				const currentRepeat = store.get(repeatModeAtom);
+				const nextMode: RepeatMode =
+					currentRepeat === RepeatMode.Off
+						? RepeatMode.All
+						: currentRepeat === RepeatMode.All
+							? RepeatMode.One
+							: RepeatMode.Off;
+				sendWSCommand({ command: "setRepeatMode", mode: nextMode });
+			}),
+		);
+		store.set(
+			onRequestNextSongAtom,
+			toEmit(() => sendWSCommand({ command: "forwardSong" })),
+		);
+		store.set(
+			onRequestPrevSongAtom,
+			toEmit(() => sendWSCommand({ command: "backwardSong" })),
+		);
+		store.set(
+			onPlayOrResumeAtom,
+			toEmit(() => {
+				const command = store.get(musicPlayingAtom) ? "pause" : "resume";
+				sendWSCommand({ command });
+			}),
+		);
+		store.set(
+			onSeekPositionAtom,
+			toEmit((progress) => {
+				sendWSCommand({
+					command: "seekPlayProgress",
+					progress: progress | 0,
+				});
+			}),
+		);
+		store.set(
+			onLyricLineClickAtom,
+			toEmit((evt, playerRef) => {
+				sendWSCommand({
+					command: "seekPlayProgress",
+					progress: evt.line.getLine().startTime | 0,
+				});
+				playerRef?.lyricPlayer?.resetScroll();
+			}),
+		);
+		store.set(
+			onChangeVolumeAtom,
+			toEmit((volume) => {
+				sendWSCommand({ command: "setVolume", volume });
+			}),
+		);
+		store.set(
+			onClickControlThumbAtom,
+			toEmit(() => setIsLyricPageOpened(false)),
+		);
+
+		const resetToWaiting = () => {
+			hasReceivedCoverRef.current = false;
+			hasReceivedMusicRef.current = false;
+			store.set(musicNameAtom, customSongNameRef.current);
+			store.set(musicAlbumNameAtom, "");
+			store.set(musicCoverIsVideoAtom, false);
+			store.set(musicCoverAtom, defaultCoverRef.current);
+			store.set(musicArtistsAtom, []);
+			store.set(musicIdAtom, "");
+			store.set(musicDurationAtom, 0);
+			store.set(musicPlayingPositionAtom, 0);
+			store.set(musicPlayingAtom, false);
+			store.set(musicLyricLinesAtom, []);
+			store.set(musicVolumeAtom, 1);
+			store.set(isShuffleActiveAtom, false);
+			store.set(repeatModeAtom, RepeatMode.Off);
+		};
+
+		const handlePayload = (payload: WSPayload) => {
+			if (payload.type === "ping") {
+				sendPayload({ type: "pong" });
+				return;
+			}
+
+			if (payload.type !== "state") {
+				return;
+			}
+
+			const state = payload.value;
+			switch (state.update) {
+				case "setMusic": {
+					hasReceivedMusicRef.current = Boolean(state.musicName.trim());
+					store.set(musicIdAtom, state.musicId);
+					store.set(
+						musicNameAtom,
+						state.musicName.trim() || customSongNameRef.current,
+					);
+					store.set(musicAlbumNameAtom, state.albumName);
+					store.set(musicDurationAtom, state.duration);
+					store.set(
+						musicArtistsAtom,
+						state.artists.map((artist) => ({
+							id: artist.id,
+							name: artist.name,
+						})),
+					);
+					store.set(musicPlayingPositionAtom, 0);
+					break;
+				}
+				case "setCover": {
+					if (curCoverBlobUrl) {
+						URL.revokeObjectURL(curCoverBlobUrl);
+						curCoverBlobUrl = "";
+					}
+					store.set(musicCoverIsVideoAtom, false);
+
+					if (state.source === "uri") {
+						hasReceivedCoverRef.current = Boolean(state.url);
+						store.set(musicCoverAtom, state.url || defaultCoverRef.current);
+					} else {
+						if (!state.image.data) {
+							hasReceivedCoverRef.current = false;
+							store.set(musicCoverAtom, defaultCoverRef.current);
+							break;
+						}
+						hasReceivedCoverRef.current = true;
+						const binaryString = atob(state.image.data);
+						const bytes = new Uint8Array(binaryString.length);
+						for (let i = 0; i < binaryString.length; i++) {
+							bytes[i] = binaryString.charCodeAt(i);
+						}
+						const blob = new Blob([bytes], {
+							type: state.image.mimeType || "image/png",
+						});
+						curCoverBlobUrl = URL.createObjectURL(blob);
+						store.set(musicCoverAtom, curCoverBlobUrl);
+					}
+					break;
+				}
+				case "setLyric": {
+					const lines =
+						state.format === "structured"
+							? state.lines
+							: parseTTML(state.data).lines;
+					const processed = lines.map((line) => ({
+						...line,
+						words: line.words.map((word) => ({ ...word, obscene: false })),
+					}));
+					if (processed.length === 0) {
+						store.set(hideLyricViewAtom, true);
+					}
+					store.set(musicLyricLinesAtom, processed);
+					break;
+				}
+				case "progress":
+					store.set(musicPlayingPositionAtom, state.progress);
+					break;
+				case "volume":
+					store.set(musicVolumeAtom, state.volume);
+					break;
+				case "paused":
+					store.set(musicPlayingAtom, false);
+					break;
+				case "resumed":
+					store.set(musicPlayingAtom, true);
+					break;
+				case "modeChanged":
+					store.set(repeatModeAtom, state.repeat);
+					store.set(isShuffleActiveAtom, state.shuffle);
+					break;
+				case "audioData":
+					fftPlayer.current?.pushDataI16(
+						48000,
+						2,
+						new Int16Array(new Uint8Array(state.data).buffer),
+					);
+					break;
+			}
+		};
+
+		const connect = () => {
+			if (canceled) return;
+
+			const socket = new WebSocket(BRIDGE_URL);
+			socketRef.current = socket;
+
+			socket.onopen = () => {
+				setConnectedAddrs(new Set([BRIDGE_URL]));
+				sendPayload({ type: "initialize" });
+			};
+
+			socket.onmessage = (evt) => {
+				try {
+					handlePayload(JSON.parse(evt.data));
+				} catch (err) {
+					console.error("Failed to handle AMLL bridge payload", err);
+				}
+			};
+
+			socket.onclose = () => {
+				if (socketRef.current === socket) {
+					socketRef.current = null;
+				}
+				setConnectedAddrs(new Set());
+				resetToWaiting();
+				if (!canceled) {
+					reconnectTimer = setTimeout(connect, 1000);
+				}
+			};
+
+			socket.onerror = () => {
+				socket.close();
+			};
+		};
+
+		resetToWaiting();
+		connect();
+
+		return () => {
+			canceled = true;
+			if (reconnectTimer) clearTimeout(reconnectTimer);
+			socketRef.current?.close();
+			socketRef.current = null;
+			setConnectedAddrs(new Set());
+
+			const doNothing = { onEmit: () => {} };
+			store.set(onRequestNextSongAtom, doNothing);
+			store.set(onRequestPrevSongAtom, doNothing);
+			store.set(onPlayOrResumeAtom, doNothing);
+			store.set(onSeekPositionAtom, doNothing);
+			store.set(onLyricLineClickAtom, doNothing);
+			store.set(onChangeVolumeAtom, doNothing);
+			store.set(onClickControlThumbAtom, doNothing);
+			store.set(onToggleShuffleAtom, doNothing);
+			store.set(onCycleRepeatModeAtom, doNothing);
+
+			if (curCoverBlobUrl) {
+				URL.revokeObjectURL(curCoverBlobUrl);
+			}
+		};
+	}, [setConnectedAddrs, setIsLyricPageOpened, store]);
+
+	return null;
+};

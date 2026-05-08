@@ -1,0 +1,1 @@
+import{o as e}from"./chunk-MYdz5k_X.js";import{i as t}from"./esm-CveveEkw.js";import{t as n}from"./react-ENR1lqU4.js";import{y as r}from"./appAtoms-BTHD38hJ.js";var i=e(n(),1),a=()=>{let e=t(r);(0,i.useLayoutEffect)(()=>(e(!0),()=>{e(!1)}),[e])};export{a as t};
