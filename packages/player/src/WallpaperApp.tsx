@@ -8,7 +8,10 @@ import { WallpaperBridgeNotice } from "./components/WallpaperBridgeNotice/index.
 import { WallpaperBridgeMusicContext } from "./components/WallpaperBridgeMusicContext/index.tsx";
 import { WallpaperDefaultCoverPicker } from "./components/WallpaperDefaultCoverPicker/index.tsx";
 import { WallpaperEngineSettings } from "./components/WallpaperEngineSettings/index.tsx";
+import { WallpaperLyricOffsetContext } from "./components/WallpaperLyricOffsetContext/index.tsx";
+import { WallpaperMediaFallback } from "./components/WallpaperMediaFallback/index.tsx";
 import { WallpaperPortraitLyricControl } from "./components/WallpaperPortraitLyricControl/index.tsx";
+import { WallpaperTtmlDbLyricContext } from "./components/WallpaperTtmlDbLyricContext/index.tsx";
 import WallpaperLyricWrapper from "./components/WallpaperLyricWrapper/index.tsx";
 import {
 	displayLanguageAtom,
@@ -38,6 +41,9 @@ function WallpaperApp() {
 		<>
 			<WallpaperEngineSettings />
 			<WallpaperBridgeMusicContext />
+			<WallpaperMediaFallback />
+			<WallpaperTtmlDbLyricContext />
+			<WallpaperLyricOffsetContext />
 			<StrictMode>
 				<Theme
 					appearance={isDarkTheme ? "dark" : "light"}

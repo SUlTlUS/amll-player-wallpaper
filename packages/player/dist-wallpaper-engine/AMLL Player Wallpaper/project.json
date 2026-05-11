@@ -25,7 +25,7 @@
 				"order": 3,
 				"text": "Bridge 操作指南 / Bridge operation guide",
 				"type": "textinput",
-				"value": "Bridge 会在系统托盘运行。\n\nAMLL 连接 ws://127.0.0.1:11444。\n\n壁纸自动连接 ws://127.0.0.1:11445。\n\n成功后网页提示会消失。\n\nBridge runs in the system tray.\n\nConnect AMLL to ws://127.0.0.1:11444.\n\nThe wallpaper connects to ws://127.0.0.1:11445.\n\nThe notice hides after Bridge is ready."
+				"value": "Bridge 会在系统托盘运行。\n\nAMLL 连接 ws://127.0.0.1:11444。\n\n壁纸自动连接 ws://127.0.0.1:11445。\n\n成功后网页提示会消失。\n\nBridge runs in the system tray.\n\nConnect AMLL to ws://127.0.0.1:11444.\n\nThe wallpaper connects to ws://127.0.0.1:11445.\n\nThe notice hides after Bridge is ready.\n\n未打开 Bridge 时，壁纸会自动使用 Wallpaper Engine 系统媒体信息作为降级显示。\n\nWhen Bridge is not running, the wallpaper falls back to Wallpaper Engine system media information.\n\nBridge 已打开但 AMLL 未连接时，播放按钮会控制 Windows 系统媒体会话。\n\nWhen Bridge is running but AMLL is not connected, playback buttons control the Windows system media session.\n\nAMLL 未连接时，壁纸会尝试通过系统媒体歌名从 AMLL TTML DB 获取逐词歌词。\n\nWhen AMLL is not connected, the wallpaper tries to fetch word-by-word lyrics from AMLL TTML DB using the system media title.\n\n歌词偏移量：正数让歌词晚一点显示，负数让歌词早一点显示。\n\nLyric offset: positive values delay lyrics, negative values show lyrics earlier."
 			},
 			"customsongname": {
 				"order": 4,
@@ -38,6 +38,14 @@
 				"text": "隐藏播放控件 / Hide playback controls",
 				"type": "bool",
 				"value": false
+			},
+			"lyricplaybackoffset": {
+				"order": 6,
+				"text": "歌词播放进度偏移量（毫秒） / Lyric playback offset (ms)",
+				"type": "slider",
+				"min": -5000,
+				"max": 5000,
+				"value": 0
 			}
 		}
 	},

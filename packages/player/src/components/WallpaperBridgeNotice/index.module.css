@@ -37,6 +37,34 @@
 	line-height: 1.45;
 }
 
+.compact {
+	inset: 24px 24px auto auto;
+	display: block;
+	padding: 0;
+	background: transparent;
+}
+
+.compact .content {
+	max-width: 360px;
+	padding: 14px 18px;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.48);
+	text-align: left;
+	backdrop-filter: blur(18px);
+}
+
+.compact .content h1 {
+	font-size: 18px;
+	line-height: 1.25;
+}
+
+.compact .content p {
+	margin-top: 6px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+
 @media (width <= 640px) {
 	.notice {
 		align-items: flex-start;
@@ -49,5 +77,22 @@
 
 	.content p {
 		font-size: 17px;
+	}
+
+	.compact {
+		inset: 18px 16px auto 16px;
+		padding: 0;
+	}
+
+	.compact .content {
+		max-width: none;
+	}
+
+	.compact .content h1 {
+		font-size: 17px;
+	}
+
+	.compact .content p {
+		font-size: 12px;
 	}
 }

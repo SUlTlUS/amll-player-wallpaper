@@ -3,6 +3,7 @@
 use std::{collections::HashMap, fs::File, net::SocketAddr, sync::Arc, time::Duration};
 
 use futures::{SinkExt, StreamExt, stream::SplitSink};
+use serde_json::json;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -230,6 +231,7 @@ async fn accept_protocol_client(state: BridgeState, stream: TcpStream) -> anyhow
             .await
             .insert(addr, ProtocolConnection { sink, protocol });
     }
+    broadcast_bridge_status(&state).await;
     broadcast_wallpaper_payload(&state, &v2::Payload::Ping).await;
 
     while let Some(message) = read_stream.next().await {
@@ -242,6 +244,10 @@ async fn accept_protocol_client(state: BridgeState, stream: TcpStream) -> anyhow
     }
 
     state.protocol_connections.write().await.remove(&addr);
+    if !has_protocol_connections(&state).await {
+        state.state_cache.write().await.clear();
+        broadcast_bridge_status(&state).await;
+    }
     info!("AMLL protocol client disconnected: {addr}");
     Ok(())
 }
@@ -258,6 +264,11 @@ async fn accept_wallpaper_client(state: BridgeState, stream: TcpStream) -> anyho
             .send(Message::Text(serde_json::to_string(&payload)?.into()))
             .await?;
     }
+    write_sink
+        .send(bridge_status_message(
+            has_protocol_connections(&state).await,
+        ))
+        .await?;
 
     state
         .wallpaper_connections
@@ -273,8 +284,17 @@ async fn accept_wallpaper_client(state: BridgeState, stream: TcpStream) -> anyho
 
         let payload = serde_json::from_str::<v2::MessageV2>(&text)?.payload;
         match payload {
-            v2::Payload::Command(_) | v2::Payload::Ping | v2::Payload::Pong => {
-                broadcast_protocol_payload(&state, &payload).await;
+            v2::Payload::Command(command) => {
+                if has_protocol_connections(&state).await {
+                    broadcast_protocol_payload(&state, &v2::Payload::Command(command)).await;
+                } else if let Err(err) = control_system_media(&command).await {
+                    warn!("Failed to control system media session: {err:?}");
+                }
+            }
+            v2::Payload::Ping | v2::Payload::Pong => {
+                if has_protocol_connections(&state).await {
+                    broadcast_protocol_payload(&state, &payload).await;
+                }
             }
             v2::Payload::Initialize | v2::Payload::State(_) => {}
         }
@@ -340,6 +360,38 @@ async fn cached_payloads(state: &BridgeState) -> Vec<v2::Payload> {
     .collect()
 }
 
+async fn has_protocol_connections(state: &BridgeState) -> bool {
+    !state.protocol_connections.read().await.is_empty()
+}
+
+fn bridge_status_message(amll_connected: bool) -> Message {
+    Message::Text(
+        json!({
+            "type": "bridgeStatus",
+            "value": {
+                "amllConnected": amll_connected,
+            },
+        })
+        .to_string()
+        .into(),
+    )
+}
+
+async fn broadcast_bridge_status(state: &BridgeState) {
+    let message = bridge_status_message(has_protocol_connections(state).await);
+    let mut disconnected = Vec::new();
+    let mut connections = state.wallpaper_connections.write().await;
+    for (addr, sink) in connections.iter_mut() {
+        if let Err(err) = sink.send(message.clone()).await {
+            warn!("Failed to send bridge status to Wallpaper UI {addr}: {err:?}");
+            disconnected.push(*addr);
+        }
+    }
+    for addr in disconnected {
+        connections.remove(&addr);
+    }
+}
+
 async fn broadcast_wallpaper_payload(state: &BridgeState, payload: &v2::Payload) {
     let Ok(text) = serde_json::to_string(payload) else {
         return;
@@ -356,6 +408,53 @@ async fn broadcast_wallpaper_payload(state: &BridgeState, payload: &v2::Payload)
     for addr in disconnected {
         connections.remove(&addr);
     }
+}
+
+#[cfg(target_os = "windows")]
+async fn control_system_media(command: &v2::Command) -> anyhow::Result<()> {
+    use windows::Media::{
+        Control::GlobalSystemMediaTransportControlsSessionManager, MediaPlaybackAutoRepeatMode,
+    };
+
+    let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.await?;
+    let session = manager.GetCurrentSession()?;
+    let handled = match command {
+        v2::Command::Pause => session.TryPauseAsync()?.await?,
+        v2::Command::Resume => session.TryPlayAsync()?.await?,
+        v2::Command::ForwardSong => session.TrySkipNextAsync()?.await?,
+        v2::Command::BackwardSong => session.TrySkipPreviousAsync()?.await?,
+        v2::Command::SeekPlayProgress { progress } => {
+            session
+                .TryChangePlaybackPositionAsync((*progress as i64) * 10_000)?
+                .await?
+        }
+        v2::Command::SetRepeatMode { mode } => {
+            let mode = match mode {
+                v2::RepeatMode::Off => MediaPlaybackAutoRepeatMode::None,
+                v2::RepeatMode::All => MediaPlaybackAutoRepeatMode::List,
+                v2::RepeatMode::One => MediaPlaybackAutoRepeatMode::Track,
+            };
+            session.TryChangeAutoRepeatModeAsync(mode)?.await?
+        }
+        v2::Command::SetShuffleMode { enabled } => {
+            session.TryChangeShuffleActiveAsync(*enabled)?.await?
+        }
+        v2::Command::SetVolume { .. } => false,
+    };
+
+    if handled {
+        info!("Handled Wallpaper command through Windows system media session: {command:?}");
+    } else {
+        warn!("Windows system media session did not handle command: {command:?}");
+    }
+
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn control_system_media(command: &v2::Command) -> anyhow::Result<()> {
+    warn!("System media control is only available on Windows: {command:?}");
+    Ok(())
 }
 
 async fn broadcast_protocol_payload(state: &BridgeState, payload: &v2::Payload) {

@@ -15,6 +15,7 @@ import {
 	wallpaperDefaultCoverAtom,
 	wallpaperDefaultCoverDisplayAtom,
 	wallpaperHidePlaybackControlsAtom,
+	wallpaperLyricOffsetMsAtom,
 	wallpaperShowBridgeNoticeAtom,
 } from "../../states/wallpaperAtoms.ts";
 
@@ -30,6 +31,7 @@ type WallpaperUserProperties = {
 	showbridgenotice?: WallpaperProperty<boolean>;
 	customsongname?: WallpaperProperty<string>;
 	hideplaybackcontrols?: WallpaperProperty<boolean>;
+	lyricplaybackoffset?: WallpaperProperty<number | string>;
 };
 
 type WallpaperPropertyHandler = (properties: WallpaperUserProperties) => void;
@@ -134,6 +136,17 @@ function getObjectValue(value: unknown): Record<string, unknown> | undefined {
 	return undefined;
 }
 
+function getNumberValue(value: unknown): number | undefined {
+	if (typeof value === "number" && Number.isFinite(value)) {
+		return value;
+	}
+	if (typeof value === "string" && value.trim()) {
+		const numberValue = Number(value.trim());
+		return Number.isFinite(numberValue) ? numberValue : undefined;
+	}
+	return undefined;
+}
+
 function getWallpaperFileValue(
 	property: WallpaperProperty<unknown> | undefined,
 ) {
@@ -167,6 +180,7 @@ export const WallpaperEngineSettings: FC = () => {
 	const setDefaultCoverDisplay = useSetAtom(wallpaperDefaultCoverDisplayAtom);
 	const setCustomSongName = useSetAtom(wallpaperCustomSongNameAtom);
 	const setHidePlaybackControls = useSetAtom(wallpaperHidePlaybackControlsAtom);
+	const setLyricOffsetMs = useSetAtom(wallpaperLyricOffsetMsAtom);
 	const setShowBridgeNotice = useSetAtom(wallpaperShowBridgeNoticeAtom);
 	const setPlayerControlsType = useSetAtom(playerControlsTypeAtom);
 	const setLyricBackgroundStaticMode = useSetAtom(lyricBackgroundStaticModeAtom);
@@ -307,6 +321,15 @@ export const WallpaperEngineSettings: FC = () => {
 			if (hidePlaybackControls !== undefined) {
 				setHidePlaybackControls(Boolean(hidePlaybackControls));
 			}
+
+			const lyricPlaybackOffset = getNumberValue(
+				properties.lyricplaybackoffset?.value,
+			);
+			if (lyricPlaybackOffset !== undefined) {
+				setLyricOffsetMs(
+					Math.max(-5000, Math.min(5000, Math.round(lyricPlaybackOffset))),
+				);
+			}
 		};
 
 		activePropertyHandler = handleProperties;
@@ -325,6 +348,7 @@ export const WallpaperEngineSettings: FC = () => {
 		setDefaultCover,
 		setDefaultCoverDisplay,
 		setHidePlaybackControls,
+		setLyricOffsetMs,
 		setShowBridgeNotice,
 	]);
 

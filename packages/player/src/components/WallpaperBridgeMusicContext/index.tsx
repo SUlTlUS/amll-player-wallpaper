@@ -13,7 +13,6 @@ import {
 	musicCoverIsVideoAtom,
 	musicDurationAtom,
 	musicIdAtom,
-	musicLyricLinesAtom,
 	musicNameAtom,
 	musicPlayingAtom,
 	musicPlayingPositionAtom,
@@ -34,8 +33,11 @@ import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { type FC, useEffect, useRef } from "react";
 import { wsProtocolConnectedAddrsAtom } from "../../states/appAtoms.ts";
 import {
+	wallpaperAmllConnectedAtom,
 	wallpaperCustomSongNameAtom,
 	wallpaperDefaultCoverAtom,
+	wallpaperLyricOffsetMsAtom,
+	wallpaperRawLyricLinesAtom,
 } from "../../states/wallpaperAtoms.ts";
 
 interface WSArtist {
@@ -108,12 +110,14 @@ type WSPayload =
 	| { type: "ping" }
 	| { type: "pong" }
 	| { type: "command"; value: WSCommand }
+	| { type: "bridgeStatus"; value: { amllConnected: boolean } }
 	| { type: "state"; value: WSStateUpdate };
 
 const BRIDGE_URL = "ws://127.0.0.1:11445";
 
 export const WallpaperBridgeMusicContext: FC = () => {
 	const setConnectedAddrs = useSetAtom(wsProtocolConnectedAddrsAtom);
+	const setAmllConnected = useSetAtom(wallpaperAmllConnectedAtom);
 	const setIsLyricPageOpened = useSetAtom(isLyricPageOpenedAtom);
 	const defaultCover = useAtomValue(wallpaperDefaultCoverAtom);
 	const customSongName = useAtomValue(wallpaperCustomSongNameAtom);
@@ -125,6 +129,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 	const customSongNameRef = useRef(customSongName);
 	const hasReceivedCoverRef = useRef(false);
 	const hasReceivedMusicRef = useRef(false);
+	const amllConnectedRef = useRef(false);
 
 	useEffect(() => {
 		defaultCoverRef.current = defaultCover;
@@ -182,18 +187,22 @@ export const WallpaperBridgeMusicContext: FC = () => {
 		const onFFTFrame = (time: number) => {
 			if (canceled) return;
 
-			fft.read(result);
-			store.set(fftDataAtom, [...result]);
+			if (amllConnectedRef.current) {
+				fft.read(result);
+				store.set(fftDataAtom, [...result]);
 
-			const delta = lastFrameTime ? time - lastFrameTime : 16;
-			const value = calculateLowFreqVolume(result);
-			curValue =
-				curValue < value
-					? Math.min(value, curValue + (value - curValue) * 0.003 * delta)
-					: Math.max(value, curValue + (value - curValue) * 0.003 * delta);
+				const delta = lastFrameTime ? time - lastFrameTime : 16;
+				const value = calculateLowFreqVolume(result);
+				curValue =
+					curValue < value
+						? Math.min(value, curValue + (value - curValue) * 0.003 * delta)
+						: Math.max(value, curValue + (value - curValue) * 0.003 * delta);
 
-			store.set(lowFreqVolumeAtom, Number.isNaN(curValue) ? 1 : curValue);
-			lastFrameTime = time;
+				store.set(lowFreqVolumeAtom, Number.isNaN(curValue) ? 1 : curValue);
+				lastFrameTime = time;
+			} else {
+				lastFrameTime = time;
+			}
 			requestAnimationFrame(onFFTFrame);
 		};
 
@@ -277,7 +286,12 @@ export const WallpaperBridgeMusicContext: FC = () => {
 			toEmit((evt, playerRef) => {
 				sendWSCommand({
 					command: "seekPlayProgress",
-					progress: evt.line.getLine().startTime | 0,
+					progress:
+						Math.max(
+							0,
+							evt.line.getLine().startTime -
+								store.get(wallpaperLyricOffsetMsAtom),
+						) | 0,
 				});
 				playerRef?.lyricPlayer?.resetScroll();
 			}),
@@ -294,6 +308,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 		);
 
 		const resetToWaiting = () => {
+			amllConnectedRef.current = false;
 			hasReceivedCoverRef.current = false;
 			hasReceivedMusicRef.current = false;
 			store.set(musicNameAtom, customSongNameRef.current);
@@ -305,7 +320,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 			store.set(musicDurationAtom, 0);
 			store.set(musicPlayingPositionAtom, 0);
 			store.set(musicPlayingAtom, false);
-			store.set(musicLyricLinesAtom, []);
+			store.set(wallpaperRawLyricLinesAtom, []);
 			store.set(musicVolumeAtom, 1);
 			store.set(isShuffleActiveAtom, false);
 			store.set(repeatModeAtom, RepeatMode.Off);
@@ -314,6 +329,15 @@ export const WallpaperBridgeMusicContext: FC = () => {
 		const handlePayload = (payload: WSPayload) => {
 			if (payload.type === "ping") {
 				sendPayload({ type: "pong" });
+				return;
+			}
+
+			if (payload.type === "bridgeStatus") {
+				amllConnectedRef.current = payload.value.amllConnected;
+				setAmllConnected(payload.value.amllConnected);
+				if (!payload.value.amllConnected) {
+					resetToWaiting();
+				}
 				return;
 			}
 
@@ -384,7 +408,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 					if (processed.length === 0) {
 						store.set(hideLyricViewAtom, true);
 					}
-					store.set(musicLyricLinesAtom, processed);
+					store.set(wallpaperRawLyricLinesAtom, processed);
 					break;
 				}
 				case "progress":
@@ -417,10 +441,13 @@ export const WallpaperBridgeMusicContext: FC = () => {
 			if (canceled) return;
 
 			const socket = new WebSocket(BRIDGE_URL);
+			let didOpen = false;
 			socketRef.current = socket;
 
 			socket.onopen = () => {
+				didOpen = true;
 				setConnectedAddrs(new Set([BRIDGE_URL]));
+				setAmllConnected(false);
 				sendPayload({ type: "initialize" });
 			};
 
@@ -437,7 +464,10 @@ export const WallpaperBridgeMusicContext: FC = () => {
 					socketRef.current = null;
 				}
 				setConnectedAddrs(new Set());
-				resetToWaiting();
+				setAmllConnected(false);
+				if (didOpen) {
+					resetToWaiting();
+				}
 				if (!canceled) {
 					reconnectTimer = setTimeout(connect, 1000);
 				}
@@ -457,6 +487,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 			socketRef.current?.close();
 			socketRef.current = null;
 			setConnectedAddrs(new Set());
+			setAmllConnected(false);
 
 			const doNothing = { onEmit: () => {} };
 			store.set(onRequestNextSongAtom, doNothing);
@@ -473,7 +504,7 @@ export const WallpaperBridgeMusicContext: FC = () => {
 				URL.revokeObjectURL(curCoverBlobUrl);
 			}
 		};
-	}, [setConnectedAddrs, setIsLyricPageOpened, store]);
+	}, [setAmllConnected, setConnectedAddrs, setIsLyricPageOpened, store]);
 
 	return null;
 };
