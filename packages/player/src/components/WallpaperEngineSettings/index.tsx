@@ -15,7 +15,9 @@ import {
 	wallpaperDefaultCoverAtom,
 	wallpaperDefaultCoverDisplayAtom,
 	wallpaperHidePlaybackControlsAtom,
+	wallpaperLowFreqBgAnimAtom,
 	wallpaperLyricOffsetMsAtom,
+	wallpaperShowTranslatedLyricsAtom,
 	wallpaperShowBridgeNoticeAtom,
 } from "../../states/wallpaperAtoms.ts";
 
@@ -28,9 +30,11 @@ type WallpaperProperty<T> = {
 
 type WallpaperUserProperties = {
 	defaultcover?: WallpaperProperty<unknown>;
-	showbridgenotice?: WallpaperProperty<boolean>;
+	showbridgenotice?: WallpaperProperty<boolean | number | string>;
 	customsongname?: WallpaperProperty<string>;
-	hideplaybackcontrols?: WallpaperProperty<boolean>;
+	lowfreqbganim?: WallpaperProperty<boolean | number | string>;
+	hideplaybackcontrols?: WallpaperProperty<boolean | number | string>;
+	showtranslatedlyrics?: WallpaperProperty<boolean | number | string>;
 	lyricplaybackoffset?: WallpaperProperty<number | string>;
 };
 
@@ -105,8 +109,9 @@ function normalizeWallpaperFile(value: unknown) {
 	}
 
 	if (/^https?:/i.test(raw)) {
-		return encodeURI(raw).replace(/[#()']/g, (char) =>
-			`%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+		return encodeURI(raw).replace(
+			/[#()']/g,
+			(char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
 		);
 	}
 
@@ -147,6 +152,28 @@ function getNumberValue(value: unknown): number | undefined {
 	return undefined;
 }
 
+function getBooleanValue(value: unknown): boolean | undefined {
+	if (typeof value === "boolean") {
+		return value;
+	}
+	if (typeof value === "number" && Number.isFinite(value)) {
+		return value !== 0;
+	}
+	if (typeof value === "string") {
+		const normalized = value.trim().toLowerCase();
+		if (!normalized) {
+			return undefined;
+		}
+		if (["1", "true", "yes", "on", "enabled"].includes(normalized)) {
+			return true;
+		}
+		if (["0", "false", "no", "off", "disabled"].includes(normalized)) {
+			return false;
+		}
+	}
+	return undefined;
+}
+
 function getWallpaperFileValue(
 	property: WallpaperProperty<unknown> | undefined,
 ) {
@@ -167,7 +194,9 @@ function getWallpaperFileValue(
 
 function hasWebSelectedDefaultCover() {
 	try {
-		return localStorage.getItem(WALLPAPER_WEB_DEFAULT_COVER_STORAGE_KEY) === "1";
+		return (
+			localStorage.getItem(WALLPAPER_WEB_DEFAULT_COVER_STORAGE_KEY) === "1"
+		);
 	} catch {
 		return false;
 	}
@@ -181,9 +210,13 @@ export const WallpaperEngineSettings: FC = () => {
 	const setCustomSongName = useSetAtom(wallpaperCustomSongNameAtom);
 	const setHidePlaybackControls = useSetAtom(wallpaperHidePlaybackControlsAtom);
 	const setLyricOffsetMs = useSetAtom(wallpaperLyricOffsetMsAtom);
+	const setShowTranslatedLyrics = useSetAtom(wallpaperShowTranslatedLyricsAtom);
 	const setShowBridgeNotice = useSetAtom(wallpaperShowBridgeNoticeAtom);
+	const setLowFreqBgAnim = useSetAtom(wallpaperLowFreqBgAnimAtom);
 	const setPlayerControlsType = useSetAtom(playerControlsTypeAtom);
-	const setLyricBackgroundStaticMode = useSetAtom(lyricBackgroundStaticModeAtom);
+	const setLyricBackgroundStaticMode = useSetAtom(
+		lyricBackgroundStaticModeAtom,
+	);
 	const setShowBottomControl = useSetAtom(showBottomControlAtom);
 	const setShowVolumeControl = useSetAtom(showVolumeControlAtom);
 	const hidePlaybackControls = useAtomValue(wallpaperHidePlaybackControlsAtom);
@@ -296,10 +329,7 @@ export const WallpaperEngineSettings: FC = () => {
 								"Failed to convert custom wallpaper cover to blob URL",
 								err,
 							);
-							preloadCover(
-								normalizedCover,
-								WALLPAPER_BUILTIN_DEFAULT_COVER,
-							);
+							preloadCover(normalizedCover, WALLPAPER_BUILTIN_DEFAULT_COVER);
 						});
 				} else {
 					preloadCover(normalizedCover);
@@ -312,14 +342,30 @@ export const WallpaperEngineSettings: FC = () => {
 				setCustomSongName(name);
 			}
 
-			const showBridgeNotice = properties.showbridgenotice?.value;
+			const showBridgeNotice = getBooleanValue(
+				properties.showbridgenotice?.value,
+			);
 			if (showBridgeNotice !== undefined) {
-				setShowBridgeNotice(Boolean(showBridgeNotice));
+				setShowBridgeNotice(showBridgeNotice);
 			}
 
-			const hidePlaybackControls = properties.hideplaybackcontrols?.value;
+			const lowFreqBgAnim = getBooleanValue(properties.lowfreqbganim?.value);
+			if (lowFreqBgAnim !== undefined) {
+				setLowFreqBgAnim(lowFreqBgAnim);
+			}
+
+			const hidePlaybackControls = getBooleanValue(
+				properties.hideplaybackcontrols?.value,
+			);
 			if (hidePlaybackControls !== undefined) {
-				setHidePlaybackControls(Boolean(hidePlaybackControls));
+				setHidePlaybackControls(hidePlaybackControls);
+			}
+
+			const showTranslatedLyrics = getBooleanValue(
+				properties.showtranslatedlyrics?.value,
+			);
+			if (showTranslatedLyrics !== undefined) {
+				setShowTranslatedLyrics(showTranslatedLyrics);
 			}
 
 			const lyricPlaybackOffset = getNumberValue(
@@ -348,13 +394,17 @@ export const WallpaperEngineSettings: FC = () => {
 		setDefaultCover,
 		setDefaultCoverDisplay,
 		setHidePlaybackControls,
+		setLowFreqBgAnim,
 		setLyricOffsetMs,
+		setShowTranslatedLyrics,
 		setShowBridgeNotice,
 	]);
 
 	useEffect(() => {
 		setPlayerControlsType(
-			hidePlaybackControls ? PlayerControlsType.FFT : PlayerControlsType.Controls,
+			hidePlaybackControls
+				? PlayerControlsType.FFT
+				: PlayerControlsType.Controls,
 		);
 		setShowBottomControl(true);
 		setShowVolumeControl(!hidePlaybackControls);

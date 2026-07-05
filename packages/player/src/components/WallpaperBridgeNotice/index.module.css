@@ -65,6 +65,43 @@
 	line-height: 1.5;
 }
 
+.guide {
+	margin-top: 28px;
+	padding-top: 20px;
+	border-top: 1px solid rgba(255, 255, 255, 0.18);
+	text-align: left;
+}
+
+.guide h2 {
+	margin: 0 0 12px;
+	color: rgba(255, 255, 255, 0.78);
+	font-size: 16px;
+	font-weight: 720;
+	letter-spacing: 0;
+}
+
+.guide ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.guide li {
+	position: relative;
+	padding: 5px 0 5px 16px;
+	color: rgba(255, 255, 255, 0.68);
+	font-size: 14px;
+	font-weight: 520;
+	line-height: 1.55;
+}
+
+.guide li::before {
+	content: "•";
+	position: absolute;
+	left: 0;
+	color: rgba(255, 255, 255, 0.42);
+}
+
 @media (width <= 640px) {
 	.notice {
 		align-items: flex-start;

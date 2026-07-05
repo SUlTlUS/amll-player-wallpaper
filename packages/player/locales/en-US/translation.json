@@ -458,6 +458,28 @@
 			"wipWarning": "The plug-in interface function is still under development, so please be aware that the plug-in interface may change at any time!"
 		}
 	},
+	"wallpaper": {
+		"notice": {
+			"bridgeGuideTitle": "Bridge Setup Guide",
+			"bridgeHint": "Open amll-player-wallpaper-bridge.exe in this wallpaper folder first.",
+			"bridgeTray": "The bridge runs in the system tray. Right-click its icon to close.",
+			"bridgeAddrs": "AMLL connects to ws://127.0.0.1:11444. The wallpaper connects to ws://127.0.0.1:11445.",
+			"bridgeReady": "This notice disappears once the bridge is ready.",
+			"fallbackInfo": "Without the bridge, the wallpaper falls back to system media info.",
+			"smtcInfo": "When the bridge is running but AMLL is not connected, playback buttons control the Windows system media session.",
+			"lyricSourceInfo": "When AMLL is disconnected, lyrics are fetched via the lyric source button on the right side.",
+			"lyricOffsetInfo": "Lyric offset can be adjusted in Wallpaper Engine properties (-5000~5000ms).",
+			"noBridgeTitle": "AMLL Bridge Not Connected",
+			"noBridgeDesc": "Open amll-player-wallpaper-bridge.exe in this wallpaper folder",
+			"noBridgeDetail": "Then connect AMLL to ws://127.0.0.1:11444",
+			"waitingTitle": "Waiting for AMLL or System Media",
+			"waitingDesc": "Connect AMLL to ws://127.0.0.1:11444",
+			"waitingDetail": "Or play media in any player that supports system media info",
+			"fallbackTitle": "System Media Mode",
+			"fallbackBridgeDesc": "AMLL is not connected — buttons control system media via Bridge",
+			"fallbackNoBridgeDesc": "Open the Bridge to control system media with the buttons"
+		}
+	},
 	"ws-protocol": {
 		"toast": {
 			"ttmlParseError": "解析来自 WS 发送端的 TTML 歌词时出错：{{error}}"

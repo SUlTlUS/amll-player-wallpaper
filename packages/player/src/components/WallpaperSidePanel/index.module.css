@@ -1,0 +1,107 @@
+.panel {
+	position: fixed;
+	top: 50%;
+	right: 0;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 8px;
+	padding: 54px 20px 54px 60px;
+	transform: translateY(-50%);
+	opacity: 0;
+	pointer-events: auto;
+	transition: opacity 0.18s ease;
+}
+
+.panel:hover,
+.panel:focus-within {
+	opacity: 1;
+}
+
+.input {
+	display: none;
+}
+
+.button,
+.iconButton {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 38px;
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.48);
+	color: rgba(255, 255, 255, 0.92);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 640;
+	letter-spacing: 0;
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+	cursor: pointer;
+	transform: translateX(8px);
+	transition:
+		background 0.16s ease,
+		color 0.16s ease,
+		transform 0.18s ease;
+	white-space: nowrap;
+}
+
+.panel:hover .button,
+.panel:hover .iconButton,
+.panel:focus-within .button,
+.panel:focus-within .iconButton {
+	transform: translateX(0);
+}
+
+.button {
+	gap: 8px;
+	padding: 0 13px;
+}
+
+.iconButton {
+	width: 38px;
+	padding: 0;
+}
+
+.button:hover,
+.iconButton:hover {
+	background: rgba(255, 255, 255, 0.16);
+	color: #fff;
+}
+
+.button:active,
+.iconButton:active {
+	transform: translateX(0) scale(0.98);
+}
+
+.button svg,
+.iconButton svg {
+	width: 15px;
+	height: 15px;
+	flex: 0 0 auto;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+@media (width <= 720px) {
+	.panel {
+		right: 0;
+		padding: 48px 12px 48px 48px;
+	}
+
+	.button span {
+		display: none;
+	}
+
+	.button {
+		width: 38px;
+		padding: 0;
+	}
+}

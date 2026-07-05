@@ -21,6 +21,7 @@ import {
 	wallpaperAmllConnectedAtom,
 	wallpaperCustomSongNameAtom,
 	wallpaperDefaultCoverAtom,
+	wallpaperLowFreqBgAnimAtom,
 	wallpaperMediaFallbackActiveAtom,
 	wallpaperRawLyricLinesAtom,
 } from "../../states/wallpaperAtoms.ts";
@@ -91,6 +92,7 @@ type WallpaperMediaEventCache = {
 
 type FallbackState = {
 	enabled: boolean;
+	mediaKey: string;
 	playback?: WallpaperMediaPlaybackEvent;
 	properties?: WallpaperMediaPropertiesEvent;
 	thumbnail?: WallpaperMediaThumbnailEvent;
@@ -102,7 +104,9 @@ type FallbackState = {
 declare global {
 	interface Window {
 		wallpaperMediaIntegration?: WallpaperMediaIntegration;
-		wallpaperRegisterAudioListener?: (listener: (event: number[]) => void) => void;
+		wallpaperRegisterAudioListener?: (
+			listener: (event: number[]) => void,
+		) => void;
 		wallpaperRegisterMediaPlaybackListener?: (
 			listener: (event: WallpaperMediaPlaybackEvent) => void,
 		) => void;
@@ -124,6 +128,102 @@ declare global {
 const ZERO_FFT_DATA = Array.from({ length: 64 }, () => 0);
 const LOW_FREQ_BACKGROUND_THRESHOLD = 0.28;
 const LOW_FREQ_BACKGROUND_GAIN = 0.75;
+const LOW_FREQ_BACKGROUND_DISABLED_VOLUME = 0;
+const TIMELINE_STALE_TOLERANCE_MS = 800;
+const DEFAULT_COVER_GRACE_MS = 1500;
+
+function releaseObjectUrl(url: string) {
+	if (!url.startsWith("blob:")) return;
+	setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function encodePathSegments(path: string) {
+	const normalized = path.replace(/\\/g, "/");
+	const prefix = normalized.startsWith("/") ? "/" : "";
+	const segments = normalized.replace(/^\/+/, "").split("/");
+	return (
+		prefix +
+		segments
+			.map((segment, index) => {
+				if (index === 0 && /^[a-zA-Z]:$/.test(segment)) {
+					return segment;
+				}
+				return encodeURIComponent(segment);
+			})
+			.join("/")
+	);
+}
+
+function normalizeCoverUri(url: string) {
+	const raw = url.trim();
+	if (!raw) return "";
+	const normalized = raw.replace(/\\/g, "/");
+
+	if (/^(blob:|data:|file:|https?:)/i.test(raw)) {
+		return raw;
+	}
+
+	if (/^[a-zA-Z]:\//.test(normalized) || normalized.startsWith("//")) {
+		return `file:///${encodePathSegments(normalized)}`;
+	}
+
+	return raw;
+}
+
+function preloadImage(url: string) {
+	return new Promise<string>((resolve, reject) => {
+		const image = new Image();
+		let settled = false;
+		const fail = () => {
+			if (settled) return;
+			settled = true;
+			reject(new Error(`Failed to load cover image: ${url}`));
+		};
+		const timeoutId = setTimeout(fail, 5000);
+
+		image.onload = () => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timeoutId);
+			resolve(url);
+		};
+		image.onerror = () => {
+			clearTimeout(timeoutId);
+			fail();
+		};
+
+		try {
+			image.src = url;
+		} catch {
+			clearTimeout(timeoutId);
+			fail();
+		}
+	});
+}
+
+async function resolveCoverUrl(url: string) {
+	url = normalizeCoverUri(url);
+	if (/^(blob:|data:)/i.test(url)) {
+		await preloadImage(url);
+		return { objectUrl: "", url };
+	}
+
+	try {
+		const response = await fetch(url, { credentials: "omit" });
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
+
+		const blob = await response.blob();
+		const objectUrl = URL.createObjectURL(blob);
+		await preloadImage(objectUrl);
+		return { objectUrl, url: objectUrl };
+	} catch (err) {
+		console.warn("Failed to convert media thumbnail to blob URL", err);
+		await preloadImage(url);
+		return { objectUrl: "", url };
+	}
+}
 
 let activeHandlers: WallpaperMediaHandlers | undefined;
 const pendingEvents: WallpaperMediaEventCache = {};
@@ -229,17 +329,12 @@ function getPlaybackState(event: WallpaperMediaPlaybackEvent | undefined) {
 	return event.state;
 }
 
-function getPlaybackConstant(
-	name: "PLAYING" | "PAUSED" | "STOPPED",
-): unknown {
+function getPlaybackConstant(name: "PLAYING" | "PAUSED" | "STOPPED"): unknown {
 	if (typeof window === "undefined") return undefined;
 
 	const integration = window.wallpaperMediaIntegration;
 	const rootConstants = integration as Record<string, unknown> | undefined;
-	return (
-		rootConstants?.[`PLAYBACK_${name}`] ??
-		integration?.playback?.[name]
-	);
+	return rootConstants?.[`PLAYBACK_${name}`] ?? integration?.playback?.[name];
 }
 
 function isPlaybackState(
@@ -276,6 +371,17 @@ function getThumbnailValue(event: WallpaperMediaThumbnailEvent | undefined) {
 		readString(event.src) ||
 		readString(event.url)
 	);
+}
+
+function getMediaPropertiesKey(
+	event: WallpaperMediaPropertiesEvent | undefined,
+) {
+	if (!event) return "";
+	return [
+		readString(event.title),
+		readString(event.artist) || readString(event.albumArtist),
+		readString(event.albumTitle),
+	].join("\u0000");
 }
 
 function normalizeThumbnail(value: string) {
@@ -344,20 +450,41 @@ export const WallpaperMediaFallback: FC = () => {
 	const amllConnected = useAtomValue(wallpaperAmllConnectedAtom);
 	const defaultCover = useAtomValue(wallpaperDefaultCoverAtom);
 	const customSongName = useAtomValue(wallpaperCustomSongNameAtom);
+	const lowFreqBgAnim = useAtomValue(wallpaperLowFreqBgAnimAtom);
 	const store = useStore();
 	const amllConnectedRef = useRef(false);
 	const defaultCoverRef = useRef(defaultCover);
 	const customSongNameRef = useRef(customSongName);
+	const lowFreqBgAnimRef = useRef(lowFreqBgAnim);
 	const fallbackActiveRef = useRef(false);
+	const hasMediaCoverRef = useRef(false);
+	const coverObjectUrlRef = useRef("");
+	const coverRequestIdRef = useRef(0);
+	const coverSourceRef = useRef("");
+	const defaultCoverTimerRef = useRef<
+		ReturnType<typeof setTimeout> | undefined
+	>(undefined);
 	const fallbackStateRef = useRef<FallbackState>({
 		enabled: true,
+		mediaKey: "",
 		timelinePositionMs: 0,
 		timelineTimestamp: performance.now(),
 	});
 
 	useEffect(() => {
+		lowFreqBgAnimRef.current = lowFreqBgAnim;
+		if (!lowFreqBgAnim) {
+			store.set(lowFreqVolumeAtom, LOW_FREQ_BACKGROUND_DISABLED_VOLUME);
+		}
+	}, [lowFreqBgAnim, store]);
+
+	useEffect(() => {
 		defaultCoverRef.current = defaultCover;
-		if (!amllConnectedRef.current && !fallbackActiveRef.current) {
+		if (
+			!amllConnectedRef.current &&
+			!fallbackActiveRef.current &&
+			!hasMediaCoverRef.current
+		) {
 			store.set(musicCoverIsVideoAtom, false);
 			store.set(musicCoverAtom, defaultCover);
 		}
@@ -371,8 +498,40 @@ export const WallpaperMediaFallback: FC = () => {
 	}, [customSongName, store]);
 
 	useEffect(() => {
+		const clearDefaultCoverTimer = () => {
+			if (!defaultCoverTimerRef.current) return;
+			clearTimeout(defaultCoverTimerRef.current);
+			defaultCoverTimerRef.current = undefined;
+		};
+
+		const scheduleDefaultCover = (requestId: number) => {
+			if (defaultCoverTimerRef.current) return;
+			defaultCoverTimerRef.current = setTimeout(() => {
+				defaultCoverTimerRef.current = undefined;
+				if (
+					amllConnectedRef.current ||
+					requestId !== coverRequestIdRef.current ||
+					hasMediaCoverRef.current ||
+					getThumbnailValue(fallbackStateRef.current.thumbnail)
+				) {
+					return;
+				}
+
+				const oldObjectUrl = coverObjectUrlRef.current;
+				coverObjectUrlRef.current = "";
+				store.set(musicCoverAtom, defaultCoverRef.current);
+				releaseObjectUrl(oldObjectUrl);
+			}, DEFAULT_COVER_GRACE_MS);
+		};
+
 		const resetToDefault = () => {
+			clearDefaultCoverTimer();
+			const oldObjectUrl = coverObjectUrlRef.current;
+			coverObjectUrlRef.current = "";
 			fallbackActiveRef.current = false;
+			hasMediaCoverRef.current = false;
+			coverSourceRef.current = "";
+			coverRequestIdRef.current++;
 			store.set(wallpaperMediaFallbackActiveAtom, false);
 			store.set(musicNameAtom, customSongNameRef.current);
 			store.set(musicAlbumNameAtom, "");
@@ -387,6 +546,8 @@ export const WallpaperMediaFallback: FC = () => {
 			store.set(musicVolumeAtom, 1);
 			store.set(isShuffleActiveAtom, false);
 			store.set(repeatModeAtom, RepeatMode.Off);
+			store.set(lowFreqVolumeAtom, LOW_FREQ_BACKGROUND_DISABLED_VOLUME);
+			releaseObjectUrl(oldObjectUrl);
 		};
 
 		const getCurrentPosition = () => {
@@ -420,6 +581,7 @@ export const WallpaperMediaFallback: FC = () => {
 				readString(state.properties?.albumArtist);
 			const albumTitle = readString(state.properties?.albumTitle);
 			const thumbnailValue = getThumbnailValue(state.thumbnail);
+			const normalizedThumbnail = normalizeThumbnail(thumbnailValue);
 			const durationMs = secondsToMs(state.timeline?.duration);
 			const hasMedia =
 				state.enabled &&
@@ -444,10 +606,40 @@ export const WallpaperMediaFallback: FC = () => {
 			store.set(musicPlayingPositionAtom, getCurrentPosition() | 0);
 			store.set(musicPlayingAtom, isPlaybackState(state.playback, "PLAYING"));
 			store.set(musicCoverIsVideoAtom, false);
-			store.set(
-				musicCoverAtom,
-				normalizeThumbnail(thumbnailValue) || defaultCoverRef.current,
-			);
+			if (normalizedThumbnail) {
+				clearDefaultCoverTimer();
+				if (coverSourceRef.current !== normalizedThumbnail) {
+					const requestId = ++coverRequestIdRef.current;
+					coverSourceRef.current = normalizedThumbnail;
+					void resolveCoverUrl(normalizedThumbnail)
+						.then(({ objectUrl, url }) => {
+							if (
+								amllConnectedRef.current ||
+								requestId !== coverRequestIdRef.current
+							) {
+								releaseObjectUrl(objectUrl);
+								return;
+							}
+
+							const oldObjectUrl = coverObjectUrlRef.current;
+							coverObjectUrlRef.current = objectUrl;
+							hasMediaCoverRef.current = true;
+							clearDefaultCoverTimer();
+							store.set(musicCoverAtom, url);
+							releaseObjectUrl(oldObjectUrl);
+						})
+						.catch((err) => {
+							if (requestId !== coverRequestIdRef.current) return;
+							console.warn("Failed to load media thumbnail", err);
+							hasMediaCoverRef.current = false;
+							coverSourceRef.current = "";
+							scheduleDefaultCover(requestId);
+						});
+				}
+			} else if (!hasMediaCoverRef.current) {
+				coverSourceRef.current = "";
+				scheduleDefaultCover(coverRequestIdRef.current);
+			}
 			store.set(musicVolumeAtom, 1);
 			store.set(isShuffleActiveAtom, false);
 			store.set(repeatModeAtom, RepeatMode.Off);
@@ -455,7 +647,17 @@ export const WallpaperMediaFallback: FC = () => {
 
 		const handlers: WallpaperMediaHandlers = {
 			properties: (event) => {
-				fallbackStateRef.current.properties = event;
+				const state = fallbackStateRef.current;
+				const mediaKey = getMediaPropertiesKey(event);
+				if (mediaKey && mediaKey !== state.mediaKey) {
+					state.mediaKey = mediaKey;
+					state.thumbnail = undefined;
+					hasMediaCoverRef.current = false;
+					coverSourceRef.current = "";
+					coverRequestIdRef.current++;
+					clearDefaultCoverTimer();
+				}
+				state.properties = event;
 				applyFallback();
 			},
 			thumbnail: (event) => {
@@ -465,14 +667,21 @@ export const WallpaperMediaFallback: FC = () => {
 			playback: (event) => {
 				const state = fallbackStateRef.current;
 				state.playback = event;
-				state.timelinePositionMs = store.get(musicPlayingPositionAtom);
 				state.timelineTimestamp = performance.now();
 				applyFallback();
 			},
 			timeline: (event) => {
 				const state = fallbackStateRef.current;
+				const eventPositionMs = secondsToMs(event.position);
+				const currentPosition = getCurrentPosition();
+				const positionDelta = eventPositionMs - currentPosition;
 				state.timeline = event;
-				state.timelinePositionMs = secondsToMs(event.position);
+				if (
+					positionDelta >= -TIMELINE_STALE_TOLERANCE_MS ||
+					Math.abs(positionDelta) > 8000
+				) {
+					state.timelinePositionMs = eventPositionMs;
+				}
 				state.timelineTimestamp = performance.now();
 				applyFallback();
 			},
@@ -485,7 +694,12 @@ export const WallpaperMediaFallback: FC = () => {
 				if (amllConnectedRef.current) return;
 				const bins = normalizeAudioBins(event);
 				store.set(fftDataAtom, bins);
-				store.set(lowFreqVolumeAtom, calculateLowFreqVolume(bins));
+				store.set(
+					lowFreqVolumeAtom,
+					lowFreqBgAnimRef.current
+						? calculateLowFreqVolume(bins)
+						: LOW_FREQ_BACKGROUND_DISABLED_VOLUME,
+				);
 			},
 		};
 
@@ -503,12 +717,15 @@ export const WallpaperMediaFallback: FC = () => {
 		applyFallback();
 
 		return () => {
+			clearDefaultCoverTimer();
 			if (activeHandlers === handlers) {
 				activeHandlers = undefined;
 			}
 			store.set(wallpaperMediaFallbackActiveAtom, false);
 			store.set(fftDataAtom, ZERO_FFT_DATA);
 			store.set(lowFreqVolumeAtom, 1);
+			releaseObjectUrl(coverObjectUrlRef.current);
+			coverObjectUrlRef.current = "";
 		};
 	}, [store]);
 
@@ -522,7 +739,7 @@ export const WallpaperMediaFallback: FC = () => {
 			activeHandlers?.properties?.(
 				fallbackStateRef.current.properties ??
 					({} satisfies WallpaperMediaPropertiesEvent),
-				);
+			);
 		}
 	}, [amllConnected, store]);
 

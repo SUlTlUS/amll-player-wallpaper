@@ -5,6 +5,7 @@ import { type FC, useEffect, useMemo } from "react";
 import {
 	wallpaperLyricOffsetMsAtom,
 	wallpaperRawLyricLinesAtom,
+	wallpaperShowTranslatedLyricsAtom,
 } from "../../states/wallpaperAtoms.ts";
 
 function offsetTime(value: number, offsetMs: number) {
@@ -41,13 +42,32 @@ function applyLyricOffset(lines: LyricLine[], offsetMs: number) {
 	});
 }
 
+function applyTranslatedLyricVisibility(
+	lines: LyricLine[],
+	showTranslatedLyrics: boolean,
+) {
+	if (showTranslatedLyrics || lines.length === 0) {
+		return lines;
+	}
+
+	return lines.map((line) => ({
+		...line,
+		translatedLyric: "",
+	}));
+}
+
 export const WallpaperLyricOffsetContext: FC = () => {
 	const rawLyricLines = useAtomValue(wallpaperRawLyricLinesAtom);
 	const lyricOffsetMs = useAtomValue(wallpaperLyricOffsetMsAtom);
+	const showTranslatedLyrics = useAtomValue(wallpaperShowTranslatedLyricsAtom);
 	const setMusicLyricLines = useSetAtom(musicLyricLinesAtom);
 	const lyricLines = useMemo(
-		() => applyLyricOffset(rawLyricLines, lyricOffsetMs),
-		[lyricOffsetMs, rawLyricLines],
+		() =>
+			applyTranslatedLyricVisibility(
+				applyLyricOffset(rawLyricLines, lyricOffsetMs),
+				showTranslatedLyrics,
+			),
+		[lyricOffsetMs, rawLyricLines, showTranslatedLyrics],
 	);
 
 	useEffect(() => {

@@ -1,6 +1,16 @@
 packages:
   - packages/*
 
+onlyBuiltDependencies:
+  - '@applemusic-like-lyrics/fft'
+  - '@applemusic-like-lyrics/lyric'
+  - '@biomejs/biome'
+  - '@parcel/watcher'
+  - '@swc/core'
+  - esbuild
+  - nx
+  - sharp
+
 catalog:
   "@biomejs/biome": ^2.4.14
   "@types/react": ^19.2.14
@@ -15,3 +25,9 @@ catalog:
   vite-plugin-babel: ^1.6.0
   vite-plugin-svgr: ^5.2.0
   vite-plugin-wasm: ^3.6.0
+
+allowBuilds:
+  '@applemusic-like-lyrics/fft': true
+  '@parcel/watcher': true
+  '@swc/core': true
+  esbuild: true

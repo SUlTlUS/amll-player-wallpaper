@@ -1,6 +1,7 @@
 import {
 	hideLyricViewAtom,
 	PrebuiltToggleIconButton,
+	PrebuiltToggleIconButtonType,
 } from "@applemusic-like-lyrics/react-full";
 import { useAtom } from "jotai";
 import { type FC } from "react";
@@ -12,7 +13,7 @@ export const WallpaperPortraitLyricControl: FC = () => {
 	return (
 		<div className={styles.lyricControl}>
 			<PrebuiltToggleIconButton
-				type="lyrics"
+				type={PrebuiltToggleIconButtonType.Lyrics}
 				checked={!hideLyricView}
 				onClick={() => setHideLyricView((value) => !value)}
 			/>

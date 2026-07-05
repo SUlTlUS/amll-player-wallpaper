@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { type FC } from "react";
+import { useTranslation } from "react-i18next";
 import { wsProtocolConnectedAddrsAtom } from "../../states/appAtoms.ts";
 import {
 	wallpaperAmllConnectedAtom,
@@ -9,6 +10,7 @@ import {
 import styles from "./index.module.css";
 
 export const WallpaperBridgeNotice: FC = () => {
+	const { t } = useTranslation();
 	const connectedAddrs = useAtomValue(wsProtocolConnectedAddrsAtom);
 	const amllConnected = useAtomValue(wallpaperAmllConnectedAtom);
 	const showBridgeNotice = useAtomValue(wallpaperShowBridgeNoticeAtom);
@@ -27,27 +29,38 @@ export const WallpaperBridgeNotice: FC = () => {
 			<div className={styles.content}>
 				{fallbackActive ? (
 					<>
-						<h1>系统媒体信息模式</h1>
+						<h1>{t("wallpaper.notice.fallbackTitle")}</h1>
 						<p>
 							{bridgeConnected
-								? "AMLL 未连接，按钮会通过 Bridge 控制系统媒体"
-								: "打开 Bridge 后按钮可控制系统媒体"}
+								? t("wallpaper.notice.fallbackBridgeDesc")
+								: t("wallpaper.notice.fallbackNoBridgeDesc")}
 						</p>
 					</>
+				) : bridgeConnected ? (
+					<>
+						<h1>{t("wallpaper.notice.waitingTitle")}</h1>
+						<p>{t("wallpaper.notice.waitingDesc")}</p>
+						<p>{t("wallpaper.notice.waitingDetail")}</p>
+					</>
 				) : (
-					bridgeConnected ? (
-						<>
-							<h1>等待 AMLL 或系统媒体</h1>
-							<p>让 AMLL 连接 ws://127.0.0.1:11444</p>
-							<p>也可以直接播放支持系统媒体信息的播放器</p>
-						</>
-					) : (
-						<>
-							<h1>未连接 AMLL Bridge</h1>
-							<p>请先打开壁纸目录中的 amll-player-wallpaper-bridge.exe</p>
-							<p>然后让 AMLL 连接 ws://127.0.0.1:11444</p>
-						</>
-					)
+					<>
+						<h1>{t("wallpaper.notice.noBridgeTitle")}</h1>
+						<p>{t("wallpaper.notice.noBridgeDesc")}</p>
+						<p>{t("wallpaper.notice.noBridgeDetail")}</p>
+						<div className={styles.guide}>
+							<h2>{t("wallpaper.notice.bridgeGuideTitle")}</h2>
+							<ul>
+								<li>{t("wallpaper.notice.bridgeHint")}</li>
+								<li>{t("wallpaper.notice.bridgeTray")}</li>
+								<li>{t("wallpaper.notice.bridgeAddrs")}</li>
+								<li>{t("wallpaper.notice.bridgeReady")}</li>
+								<li>{t("wallpaper.notice.fallbackInfo")}</li>
+								<li>{t("wallpaper.notice.smtcInfo")}</li>
+								<li>{t("wallpaper.notice.lyricSourceInfo")}</li>
+								<li>{t("wallpaper.notice.lyricOffsetInfo")}</li>
+							</ul>
+						</div>
+					</>
 				)}
 			</div>
 		</div>

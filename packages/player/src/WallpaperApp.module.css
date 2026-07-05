@@ -28,15 +28,27 @@
 .wallpaperStage :global(.-DaA0W_bottomControls > button:first-of-type),
 .wallpaperStage :global(.-DaA0W_bottomControls > button:last-of-type),
 .wallpaperStage
-	:global(.SqBoeq_bigControls > div[style*="space-evenly"] > button:nth-of-type(2)),
+	:global(
+		.SqBoeq_bigControls
+		> div[style*="space-evenly"]
+		> button:nth-of-type(2)
+	),
 .wallpaperStage
-	:global(.SqBoeq_bigControls > div[style*="space-evenly"] > button:nth-of-type(3)) {
+	:global(
+		.SqBoeq_bigControls
+		> div[style*="space-evenly"]
+		> button:nth-of-type(3)
+	) {
 	display: none !important;
 }
 
 @media (orientation: portrait) {
 	.wallpaperStage
-		:global(.SqBoeq_bigControls > div[style*="space-evenly"] > button:first-of-type) {
+		:global(
+			.SqBoeq_bigControls
+			> div[style*="space-evenly"]
+			> button:first-of-type
+		) {
 		display: none !important;
 	}
 }
@@ -49,12 +61,14 @@
 	display: none !important;
 }
 
-.wallpaperStage[data-hide-playback-controls="true"] :global(.UjzbJG_bigVolumeControl) {
+.wallpaperStage[data-hide-playback-controls="true"]
+	:global(.UjzbJG_bigVolumeControl) {
 	display: none !important;
 }
 
 @media (orientation: portrait) {
-	.wallpaperStage[data-hide-playback-controls="true"] :global(.SqBoeq_bigControls) {
+	.wallpaperStage[data-hide-playback-controls="true"]
+		:global(.SqBoeq_bigControls) {
 		box-sizing: border-box;
 		padding-bottom: var(--wallpaper-portrait-taskbar-safe-bottom);
 	}
@@ -69,4 +83,32 @@
 
 .wallpaperStage :global(.Toastify) {
 	display: none;
+}
+
+.wallpaperStage[data-low-freq-bg-anim="true"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	background: radial-gradient(
+		ellipse at 50% 50%,
+		rgba(140, 150, 180, 0.04) 0%,
+		transparent 70%
+	);
+	background-size: 220% 220%;
+	animation: wallpaperAmbientDrift 24s ease-in-out infinite;
+	pointer-events: none;
+}
+
+@keyframes wallpaperAmbientDrift {
+	0%,
+	100% {
+		background-position: 30% 40%;
+	}
+	33% {
+		background-position: 70% 30%;
+	}
+	66% {
+		background-position: 50% 70%;
+	}
 }

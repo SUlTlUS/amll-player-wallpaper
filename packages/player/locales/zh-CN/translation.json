@@ -458,6 +458,28 @@
 			"wipWarning": "插件接口功能仍在开发中，其插件接口有可能随时变更，敬请留意！"
 		}
 	},
+	"wallpaper": {
+		"notice": {
+			"bridgeGuideTitle": "Bridge 操作指南",
+			"bridgeHint": "请先打开壁纸目录中的 amll-player-wallpaper-bridge.exe",
+			"bridgeTray": "Bridge 会在系统托盘运行，右键托盘图标可关闭。",
+			"bridgeAddrs": "AMLL 连接 ws://127.0.0.1:11444，壁纸连接 ws://127.0.0.1:11445。",
+			"bridgeReady": "连接成功后网页提示会消失。",
+			"fallbackInfo": "未打开 Bridge 时，壁纸会自动使用系统媒体信息作为降级显示。",
+			"smtcInfo": "Bridge 已打开但 AMLL 未连接时，播放按钮会控制 Windows 系统媒体会话。",
+			"lyricSourceInfo": "AMLL 未连接时，壁纸会通过网页右侧的歌词源入口获取歌词。",
+			"lyricOffsetInfo": "歌词偏移量可在 Wallpaper Engine 属性中调节（-5000~5000ms）。",
+			"noBridgeTitle": "未连接 AMLL Bridge",
+			"noBridgeDesc": "请先打开壁纸目录中的 amll-player-wallpaper-bridge.exe",
+			"noBridgeDetail": "然后让 AMLL 连接 ws://127.0.0.1:11444",
+			"waitingTitle": "等待 AMLL 或系统媒体",
+			"waitingDesc": "让 AMLL 连接 ws://127.0.0.1:11444",
+			"waitingDetail": "也可以直接播放支持系统媒体信息的播放器",
+			"fallbackTitle": "系统媒体信息模式",
+			"fallbackBridgeDesc": "AMLL 未连接，按钮会通过 Bridge 控制系统媒体",
+			"fallbackNoBridgeDesc": "打开 Bridge 后按钮可控制系统媒体"
+		}
+	},
 	"ws-protocol": {
 		"toast": {
 			"ttmlParseError": "解析来自 WS 发送端的 TTML 歌词时出错：{{error}}"

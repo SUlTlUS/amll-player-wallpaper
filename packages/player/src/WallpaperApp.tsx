@@ -2,36 +2,29 @@ import "@radix-ui/themes/styles.css";
 import { Theme } from "@radix-ui/themes";
 import { isLyricPageOpenedAtom } from "@applemusic-like-lyrics/react-full";
 import { useAtomValue, useSetAtom } from "jotai";
-import { StrictMode, useEffect, useLayoutEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { StrictMode, useEffect } from "react";
 import { WallpaperBridgeNotice } from "./components/WallpaperBridgeNotice/index.tsx";
 import { WallpaperBridgeMusicContext } from "./components/WallpaperBridgeMusicContext/index.tsx";
-import { WallpaperDefaultCoverPicker } from "./components/WallpaperDefaultCoverPicker/index.tsx";
 import { WallpaperEngineSettings } from "./components/WallpaperEngineSettings/index.tsx";
 import { WallpaperLyricOffsetContext } from "./components/WallpaperLyricOffsetContext/index.tsx";
+import { WallpaperSidePanel } from "./components/WallpaperSidePanel/index.tsx";
 import { WallpaperMediaFallback } from "./components/WallpaperMediaFallback/index.tsx";
 import { WallpaperPortraitLyricControl } from "./components/WallpaperPortraitLyricControl/index.tsx";
 import { WallpaperTtmlDbLyricContext } from "./components/WallpaperTtmlDbLyricContext/index.tsx";
 import WallpaperLyricWrapper from "./components/WallpaperLyricWrapper/index.tsx";
 import {
-	displayLanguageAtom,
 	hasBackgroundAtom,
 	isDarkThemeAtom,
 } from "./states/appAtoms.ts";
-import { wallpaperHidePlaybackControlsAtom } from "./states/wallpaperAtoms.ts";
+import { wallpaperHidePlaybackControlsAtom, wallpaperLowFreqBgAnimAtom } from "./states/wallpaperAtoms.ts";
 import styles from "./WallpaperApp.module.css";
 
 function WallpaperApp() {
 	const setLyricPageOpened = useSetAtom(isLyricPageOpenedAtom);
-	const displayLanguage = useAtomValue(displayLanguageAtom);
 	const isDarkTheme = useAtomValue(isDarkThemeAtom);
 	const hasBackground = useAtomValue(hasBackgroundAtom);
 	const hidePlaybackControls = useAtomValue(wallpaperHidePlaybackControlsAtom);
-	const { i18n } = useTranslation();
-
-	useLayoutEffect(() => {
-		i18n.changeLanguage(displayLanguage);
-	}, [displayLanguage, i18n]);
+	const lowFreqBgAnim = useAtomValue(wallpaperLowFreqBgAnimAtom);
 
 	useEffect(() => {
 		setLyricPageOpened(true);
@@ -54,10 +47,11 @@ function WallpaperApp() {
 					<div
 						className={styles.wallpaperStage}
 						data-hide-playback-controls={hidePlaybackControls ? "true" : "false"}
+						data-low-freq-bg-anim={lowFreqBgAnim ? "true" : "false"}
 					>
 						<WallpaperLyricWrapper />
 						<WallpaperBridgeNotice />
-						<WallpaperDefaultCoverPicker />
+						<WallpaperSidePanel />
 						<WallpaperPortraitLyricControl />
 					</div>
 				</Theme>
